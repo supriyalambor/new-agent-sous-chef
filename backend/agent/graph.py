@@ -1,3 +1,4 @@
+# -*- coding: utf-8 -*-
 from langchain_groq import ChatGroq
 from langchain_core.messages import HumanMessage, SystemMessage, AIMessage, ToolMessage
 import os
@@ -25,7 +26,7 @@ def sb_headers():
 def sb_url(path):
     return f"{os.getenv('SUPABASE_URL')}/rest/v1/{path}"
 
-# ── Meal planning logic in Python (not LLM) ───────────────────────
+# -- Meal planning logic in Python (not LLM) -----------------------
 
 GRAVIES = {
     "fish":    ["kadhi", "palak dal", "sambar", "moong dal", "lauki dal", "santula"],
@@ -54,7 +55,7 @@ PROTEINS = {
 # Thursday: if no paneer gravy, add paneer bhurji as side
 THU_PANEER_GRAVIES = ["matar paneer", "palak paneer", "paneer handi"]
 
-# Monsoon (Jun-Sep): fish days swap to chicken/veg — fish not fresh
+# Monsoon (Jun-Sep): fish days swap to chicken/veg -- fish not fresh
 MONSOON_MONTHS = {6, 7, 8, 9}
 is_monsoon = datetime.now().month in MONSOON_MONTHS
 
@@ -108,8 +109,8 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
         if day_type == "flex":
             day_type = random.choice(["veg", "chicken"]) if is_monsoon else random.choice(["fish", "veg"])
 
-        # Pick gravy — Saturday restricted to non-dal gravies only (dal+stuffed paratha forbidden)
-        # chicken curry is NOT in this list — it gets assigned in Option B below, not from the pool
+        # Pick gravy -- Saturday restricted to non-dal gravies only (dal+stuffed paratha forbidden)
+        # chicken curry is NOT in this list -- it gets assigned in Option B below, not from the pool
         SAT_CHICKEN_GRAVIES = ["chole", "aloo gobi gravy"]
         if day_type == "chicken" and i == 5:
             sat_pool = [g for g in SAT_CHICKEN_GRAVIES if g not in used_this_week_gravies]
@@ -127,7 +128,7 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
             gravy_pool = allowed
         gravy = random.choice(gravy_pool)
         # For Saturday Option B, gravy will be overridden to "chicken curry" later
-        # Don't add to used set yet — we'll add after starch block
+        # Don't add to used set yet -- we'll add after starch block
 
         # Pick sabzi not used this week or recently
         # Explicit conflict map: if gravy contains key, exclude sabzis containing value
@@ -156,7 +157,7 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
         sabzi = random.choice(sabzi_pool)
         used_this_week_sabzis.add(sabzi)
 
-        # Saturday special — decide option BEFORE picking protein to avoid wasting a protein slot
+        # Saturday special -- decide option BEFORE picking protein to avoid wasting a protein slot
         sat_roll = random.random() if (day_type == "chicken" and i == 5) else None
         if sat_roll is not None and sat_roll < 0.3:
             # Option A (30%): Khichdi + Chokha + Fish fry
@@ -171,7 +172,7 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
             })
             continue  # skip rest of loop
 
-        # Pick protein — no repeats within same week per day type
+        # Pick protein -- no repeats within same week per day type
         if day_type == "veg" and gravy in THU_PANEER_GRAVIES:
             veg_proteins_no_paneer = [p for p in PROTEINS["veg"] if p != "paneer" and p not in used_this_week_proteins.get("veg", set())]
             if not veg_proteins_no_paneer:
@@ -184,7 +185,7 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
             protein = random.choice(protein_pool)
         used_this_week_proteins.setdefault(day_type, set()).add(protein)
 
-        # STARCH RULE — Saturday first (overrides dal rule), then gravy-based
+        # STARCH RULE -- Saturday first (overrides dal rule), then gravy-based
         if day_type == "chicken" and i == 5:  # Saturday
             if sat_roll < 0.65:
                 # Option B (35%): Chicken curry + stuffed paratha + sabzi
@@ -243,14 +244,14 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
 
     return week_plan
 
-# ── System prompt (minimal — logic is in Python) ──────────────────
+# -- System prompt (minimal -- logic is in Python) ------------------
 SYSTEM = """You are Sous Chef, a warm friendly meal planning agent for Supriya and Vivek in Bengaluru.
 
 TARGETS: Supriya 1,700 kcal/130g protein | Vivek 2,200 kcal/166g protein
 
 WEEKLY ROTATION: Mon=Chicken | Tue=Fish (chicken in monsoon Jun-Sep) | Wed=Chicken | Thu=Veg | Fri=Fish (veg in monsoon Jun-Sep) | Sat=Chicken | Sun=Flexible
-It is currently {'MONSOON — fish days are chicken/veg, fish not fresh' if is_monsoon else 'non-monsoon season'}.
-ALL MEALS ARE INDIAN HOME COOKING ONLY — no Western food, no biryani, no wraps, no salads, no fusion. Only traditional Indian home food.
+It is currently {'MONSOON -- fish days are chicken/veg, fish not fresh' if is_monsoon else 'non-monsoon season'}.
+ALL MEALS ARE INDIAN HOME COOKING ONLY -- no Western food, no biryani, no wraps, no salads, no fusion. Only traditional Indian home food.
 
 BREAKFAST every day: 8 egg whites bhurji + smoothie (ON Whey + yogurt + banana + blueberries + dragon fruit)
 Sunday exception: paratha + egg bhurji
@@ -265,7 +266,7 @@ APPROVED COMBOS (inspiration):
 SHOPPING PRICES (use when asked):
 Licious: Eggs ₹139/doz×6=₹834 | Chicken breast ₹295×3=₹885 | Curry cut ₹260×3=₹780 | Mackerel ₹350×3=₹1,050
 Instamart: Paneer ₹136×2=₹272 | Milk ₹53×14=₹742 | Yogurt ₹249×2=₹498
-Mango (buy veggies here — cheaper than Instamart):
+Mango (buy veggies here -- cheaper than Instamart):
   Beetroot ₹99/kg | Carrot ₹99/kg | Lauki ₹59/kg | Torai ₹129/kg | French beans ₹159/kg
   Potato ₹29/kg | Tomato ₹51/kg | Capsicum ₹89/kg | Ginger ₹199/kg
   Kabuli chana ₹196/kg | Rajma ₹184/kg | Moong ₹163/kg
@@ -273,7 +274,7 @@ Mango (buy veggies here — cheaper than Instamart):
   Mango/Papaya/fruits ~₹300
 WEEKLY TOTAL: ~₹6,500 | MONTHLY BUDGET: ₹38,000 (these are different!)
 ALWAYS show the weekly total at the end of every shopping list.
-BUY VEGETABLES FROM MANGO — fresher and cheaper than Instamart.
+BUY VEGETABLES FROM MANGO -- fresher and cheaper than Instamart.
 
 STARCH RULES (based on gravy type):
 - Dal (any) / Kadhi / Rajma / Santula / Sambar → Rice
@@ -294,18 +295,24 @@ Do NOT mention calorie or protein numbers unless the user asks.
 
 When you receive a MEAL_PLAN in the context, present it nicely in this format:
 
-Here's your week! 🍽️
+Here's your week! 
 
-📅 [Day] — [Chicken/Fish/Veg]
-🍳 BF: Egg whites + smoothie
-🍛 Lunch & Dinner: [meal]
+[DAY] [Day] -- [Chicken/Fish/Veg]
+ BF: Egg whites + smoothie
+L&D: Lunch & Dinner: [meal]
 
-(Lunch and dinner are the same dish cooked once — no need to show separately)
+(Lunch and dinner are the same dish cooked once -- no need to show separately)
 After the plan, ask: "Want macros, quantities, or the shopping list?"
 
-For budget questions use get_expenses tool.
-When user says "I have X at home" or "I ran out of X" → call update_pantry immediately.
-When generating shopping list → ALWAYS call get_pantry first, then remove in-stock items from the list.
+When user says they had something last week, or lists past meals, or says "log our meals":
+- Call save_meal() for EACH day mentioned separately -- one tool call per day
+- Use the correct date (calculate from "last Monday", "last Tuesday" etc based on today's date)
+- After saving all days, confirm with a short summary like "Got it! Saved 7 meals from last week. Next plan will avoid repeats."
+- Do NOT generate a new plan unless user explicitly asks
+
+When user says "I don't like X" or "replace X with Y" → call save_preference() immediately.
+When user says "I have X at home" or "I ran out of X" → call update_pantry() immediately.
+When generating shopping list → ALWAYS call get_pantry first, then remove in-stock items.
 Keep responses warm and SHORT. Only show macros/quantities if asked."""
 
 TOOLS = [
@@ -316,7 +323,7 @@ TOOLS = [
     }},
     {"type": "function", "function": {
         "name": "get_pantry",
-        "description": "Get current pantry inventory — what items are already in stock at home",
+        "description": "Get current pantry inventory -- what items are already in stock at home",
         "parameters": {"type": "object", "properties": {}, "required": []}
     }},
     {"type": "function", "function": {
@@ -333,7 +340,7 @@ TOOLS = [
     }},
     {"type": "function", "function": {
         "name": "get_preferences",
-        "description": "Get saved food preferences — items to avoid, replacements, favourites",
+        "description": "Get saved food preferences -- items to avoid, replacements, favourites",
         "parameters": {"type": "object", "properties": {}, "required": []}
     }},
     {"type": "function", "function": {
@@ -364,12 +371,12 @@ TOOLS = [
     }},
     {"type": "function", "function": {
         "name": "save_meal",
-        "description": "Save a meal that was actually eaten, when user says what they had on a specific day. Call when user says 'we had X on Monday' or 'log that we ate X yesterday'.",
+        "description": "Save a meal that was actually eaten. Call this ONCE PER DAY when user mentions past meals. If user lists 7 days of meals, call this 7 times -- one call per day. Calculate the exact date from day names (e.g. 'last Monday' = last week's Monday).",
         "parameters": {
             "type": "object",
             "properties": {
-                "date": {"type": "string", "description": "Date in YYYY-MM-DD format. Use today's date if user says 'today', yesterday's date if 'yesterday', or calculate from day name."},
-                "meal": {"type": "string", "description": "Full meal description e.g. 'Palak Dal + Mix Veg + Mackerel Fry + Rice'"},
+                "date": {"type": "string", "description": "Date in YYYY-MM-DD format. Calculate from day name e.g. last Monday = today minus days since last Monday."},
+                "meal": {"type": "string", "description": "Full meal description e.g. 'Palak Dal + Mix Veg + Mackerel Dry Fry + Rice'"},
                 "day_type": {"type": "string", "enum": ["chicken","fish","veg","khichdi","flex"], "description": "Type of day based on main protein"}
             },
             "required": ["date", "meal", "day_type"]
@@ -508,23 +515,20 @@ async def execute_tool(name: str, args: dict) -> str:
             resend_key = os.getenv("RESEND_API_KEY")
             if not resend_key:
                 return json.dumps({"error": "RESEND_API_KEY not set"})
-            body = f"""Hey! 👋 Here's your Sous Chef plan for next week.
-
-━━━━━━━━━━━━━━━━━━━━
-🍽️ WEEKLY MEAL PLAN
-━━━━━━━━━━━━━━━━━━━━
-
-{plan_text}
-
-━━━━━━━━━━━━━━━━━━━━
-🛒 SHOPPING LIST
-━━━━━━━━━━━━━━━━━━━━
-
-{shopping_text}
-
-━━━━━━━━━━━━━━━━━━━━
-Have a great week! 💪
-— Sous Chef 🍳"""
+            body = (
+                "Hey! Here's your Sous Chef plan for next week.\n\n"
+                "--------------------\n"
+                "WEEKLY MEAL PLAN\n"
+                "--------------------\n\n"
+                + plan_text +
+                "\n\n--------------------\n"
+                "SHOPPING LIST\n"
+                "--------------------\n\n"
+                + shopping_text +
+                "\n\n--------------------\n"
+                "Have a great week!\n"
+                "-- Sous Chef"
+            )
             async with httpx.AsyncClient() as client:
                 for email in [supriya_email, vivek_email]:
                     if email:
@@ -534,7 +538,7 @@ Have a great week! 💪
                                      "Content-Type": "application/json"},
                             json={"from": "Sous Chef <noreply@resend.dev>",
                                   "to": email,
-                                  "subject": f"🍽️ Your Week Ahead — Sous Chef",
+                                  "subject": f" Your Week Ahead -- Sous Chef",
                                   "text": body}
                         )
             return json.dumps({"success": True, "sent_to": [supriya_email, vivek_email]})
@@ -594,7 +598,7 @@ def generate_shopping_list(week_plan: list, in_stock: list = None) -> list:
     fish_days = sum(1 for d in week_plan if d["day_type"] in ("fish", "khichdi"))
     has_paneer = any("paneer" in d.get("gravy","") or "paneer bhurji" in d.get("protein","") for d in week_plan)
 
-    # ── Licious ──
+    # -- Licious --
     if not is_in_stock("eggs"):
         items.append({"item": "Eggs", "qty": "6 dozen", "platform": "licious", "estimatedPrice": 834})
     if chicken_days > 0 and not is_in_stock("chicken breast"):
@@ -604,7 +608,7 @@ def generate_shopping_list(week_plan: list, in_stock: list = None) -> list:
     if fish_days > 0 and not is_in_stock("mackerel"):
         items.append({"item": "Mackerel", "qty": f"{fish_days}×500g", "platform": "licious", "estimatedPrice": fish_days * 350})
 
-    # ── Instamart ──
+    # -- Instamart --
     if has_paneer and not is_in_stock("paneer"):
         items.append({"item": "Paneer", "qty": "2×200g", "platform": "instamart", "estimatedPrice": 272})
     if not is_in_stock("milk"):
@@ -612,7 +616,7 @@ def generate_shopping_list(week_plan: list, in_stock: list = None) -> list:
     if not is_in_stock("yogurt"):
         items.append({"item": "Epigamia Yogurt", "qty": "2", "platform": "instamart", "estimatedPrice": 498})
 
-    # ── Mango ──
+    # -- Mango --
     sabzis = [d.get("sabzi","") for d in week_plan if d.get("sabzi") and d.get("sabzi") != "none"]
     items.append({"item": "Vegetables (week)", "qty": ", ".join(set(sabzis)), "platform": "mango", "estimatedPrice": 350})
     if not is_in_stock("fruits"):
@@ -630,7 +634,7 @@ def generate_shopping_list(week_plan: list, in_stock: list = None) -> list:
 
 async def run_weekly_agent() -> dict:
     """
-    Autonomous Friday agent — LLM is the brain.
+    Autonomous Friday agent -- LLM is the brain.
     Runs every Friday, plans next week, sends email. No human needed.
     """
     now = datetime.now()
@@ -661,7 +665,7 @@ async def run_weekly_agent() -> dict:
 
     plan_lines = []
     for d in week_plan:
-        plan_lines.append(f"{d['day']} — {format_day_type(d['day_type'])}")
+        plan_lines.append(f"{d['day']} -- {format_day_type(d['day_type'])}")
         plan_lines.append(f"  BF: Egg whites + smoothie")
         plan_lines.append(f"  Lunch & Dinner: {d['lunch']}")
         plan_lines.append("")
@@ -673,11 +677,11 @@ async def run_weekly_agent() -> dict:
     for platform in ["licious", "instamart", "mango"]:
         platform_items = [i for i in shopping_list if i.get("platform") == platform]
         if not platform_items: continue
-        shop_lines.append(f"📍 {platform.upper()}")
+        shop_lines.append(f">> {platform.upper()}")
         for item in platform_items:
             price = item.get("estimatedPrice", 0)
             total += price
-            shop_lines.append(f"  • {item['item']} ({item['qty']}) — ₹{price:,}")
+            shop_lines.append(f"  - {item['item']} ({item['qty']}) -- ₹{price:,}")
         shop_lines.append("")
     shop_lines.append(f"TOTAL: ~₹{total:,}")
     shopping_text = "\n".join(shop_lines)
@@ -726,13 +730,13 @@ async def run_agent(messages: list) -> dict:
         ])
         meal_plan_context = f"""
 
-MEAL PLAN GENERATED — present EXACTLY as below. Do NOT rewrite or change anything:
+MEAL PLAN GENERATED -- present EXACTLY as below. Do NOT rewrite or change anything:
 {plan_text}
 
 Format each day EXACTLY like this:
-📅 [Day] — [day_type]
-🍳 BF: Egg whites + smoothie
-🍛 Lunch & Dinner: [exact meal]
+[DAY] [Day] -- [day_type]
+ BF: Egg whites + smoothie
+L&D: Lunch & Dinner: [exact meal]
 
 Do not show Lunch and Dinner separately."""
 
@@ -751,7 +755,7 @@ Do not show Lunch and Dinner separately."""
         elif m.get("role") == "assistant":
             chat_messages.append(AIMessage(content=m.get("content", "")))
 
-    for _ in range(2):
+    for _ in range(10):  # up to 10 tool calls -- needed for logging 7 days of meals
         response = llm_with_tools.invoke(chat_messages)
         chat_messages.append(response)
         if not response.tool_calls:

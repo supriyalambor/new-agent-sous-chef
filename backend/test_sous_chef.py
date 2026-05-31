@@ -5,6 +5,7 @@ graph_path = os.path.join(os.path.dirname(__file__), 'agent', 'graph.py')
 with open(graph_path, encoding="utf-8") as f:
     code = f.read()
 
+
 errors = []
 passed = 0
 
@@ -20,13 +21,20 @@ def ok(msg):
 print("\n=== GROUP 0: Syntax & Structure ===")
 
 # 0.1 Syntax check — catches the production crash
+# 0.1 Syntax check — use py_compile which handles file encoding correctly
+import py_compile, tempfile, shutil
 try:
-    tree = ast.parse(code)
+    py_compile.compile(graph_path, doraise=True)
     ok("Syntax valid — no SyntaxError")
-except SyntaxError as e:
-    fail(f"SYNTAX ERROR line {e.lineno}: {e.msg}")
+except py_compile.PyCompileError as e:
+    fail(f"SYNTAX ERROR: {e}")
     print(f"\n🔴 FATAL: Fix syntax before anything else.")
     sys.exit(1)
+
+# Parse for AST analysis — use source bytes to handle non-ASCII
+with open(graph_path, 'rb') as f:
+    source_bytes = f.read()
+tree = ast.parse(source_bytes)
 
 # 0.2 All required functions exist with correct async/sync type
 required_async = ['get_history','save_plan','execute_tool','run_weekly_agent','run_agent']
@@ -183,6 +191,12 @@ for item, label in [("GRAVY_CONTAINS_PROTEIN","gravy_contains_protein map"),
                      ("NEEDS_PANEER_BHURJI","needs_paneer_bhurji map")]:
     if item in code: ok(f"{label} defined")
     else: fail(f"{label} MISSING")
+
+# SYSTEM string integrity — catches the unterminated string bug
+if 'TOOLS = [' not in code: fail("TOOLS list missing — SYSTEM string may be unterminated!")
+else: ok("TOOLS list present after SYSTEM string")
+if code.count('"""') % 2 != 0: fail("Odd number of triple-quotes — unterminated string!")
+else: ok("Triple-quote count balanced")
 
 # ════════════════════════════════════════════════════════════════════
 # GROUP 2: PROTEIN CROSS-CONTAMINATION
