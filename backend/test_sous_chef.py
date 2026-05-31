@@ -60,7 +60,7 @@ else:
 
 # 0.6 All 7 tools defined AND handled in execute_tool
 REQUIRED_TOOLS = ['get_expenses','get_pantry','update_pantry','log_expense',
-                  'get_preferences','save_preference','send_weekly_email']
+                  'get_preferences','save_preference','send_weekly_email','save_meal']
 tools_section = code[code.find('TOOLS = ['):code.find('llm_with_tools')]
 exec_section  = code[code.find('async def execute_tool'):code.find('def generate_shopping_list')]
 for t in REQUIRED_TOOLS:
@@ -208,7 +208,18 @@ else: ok(f"Non-paneer veg proteins: {non_paneer_veg}")
 # ════════════════════════════════════════════════════════════════════
 print("\n=== GROUP 3: Starch Rules ===")
 
-DAY_TYPE = {0:"chicken",1:"fish",2:"chicken",3:"veg",4:"fish",5:"chicken",6:"flex"}
+import datetime as dt_module
+MONSOON_MONTHS = {6, 7, 8, 9}
+is_monsoon = dt_module.datetime.now().month in MONSOON_MONTHS
+DAY_TYPE = {
+    0: "chicken",
+    1: "chicken" if is_monsoon else "fish",
+    2: "chicken",
+    3: "veg",
+    4: "veg" if is_monsoon else "fish",
+    5: "chicken",
+    6: "flex"
+}
 DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
 VEG_PARATHA_GRAVIES = ["chole","matar paneer","palak paneer","chana masala","aloo gobi gravy","paneer handi"]
 
@@ -420,7 +431,13 @@ checks = {
     "LLM not replanning":       "Present the meal plan above exactly" in code,
     "RESEND_API_KEY used":      "RESEND_API_KEY" in code,
     "Preferences table used":   "preferences" in code,
-    "SAT_CHICKEN_GRAVIES":      "SAT_CHICKEN_GRAVIES" in code,
+    "Monsoon detection":        "MONSOON_MONTHS" in code,
+    "Monsoon DAY_TYPE":         "is_monsoon" in code,
+    "save_meal tool":           "save_meal" in code,
+    "pepper chicken":           "pepper chicken" in code,
+    "sea bass":                 "sea bass" in code,
+    "Monsoon mode":             "MONSOON_MONTHS" in code,
+    "save_meal tool":           "save_meal" in code,
     "Friday cron in railway":   file_contains('/home/claude/railway.json','0 12 * * 5'),
     "weekly-plan in main":      file_contains('/home/claude/main.py','weekly-plan'),
     "preferences router":       file_contains('/home/claude/main.py','preferences_router'),

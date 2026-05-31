@@ -46,16 +46,20 @@ SABZIS = [
 ]
 
 PROTEINS = {
-    "chicken": ["chicken sukka", "chicken handi", "chicken masala"],
-    "fish":    ["mackerel dry fry", "sardine dry fry", "mackerel rava fry"],
+    "chicken": ["chicken sukka", "chicken handi", "chicken masala", "pepper chicken"],
+    "fish":    ["mackerel dry fry", "sardine dry fry", "mackerel rava fry", "sea bass fry"],
     "veg":     ["soyabean curry", "chana", "paneer"],  # paneer handled via gravy
 }
 
 # Thursday: if no paneer gravy, add paneer bhurji as side
 THU_PANEER_GRAVIES = ["matar paneer", "palak paneer", "paneer handi"]
 
+# Monsoon (Jun-Sep): fish days swap to chicken/veg — fish not fresh
+MONSOON_MONTHS = {6, 7, 8, 9}
+is_monsoon = datetime.now().month in MONSOON_MONTHS
+
 # Mon=0, Tue=1, Wed=2, Thu=3, Fri=4, Sat=5, Sun=6
-DAY_TYPE = {0:"chicken", 1:"fish", 2:"chicken", 3:"veg", 4:"fish", 5:"chicken", 6:"flex"}
+# DAY_TYPE is computed inside plan_week() with monsoon awareness
 
 def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
     """Generate a week plan with no repeats, enforced in Python.
@@ -81,16 +85,28 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
     days_until_monday = (7 - today.weekday()) % 7
     monday = today if days_until_monday == 0 else today + timedelta(days=days_until_monday)
 
+    # Monsoon mode June-September: fish not fresh, swap fish days to chicken/veg
+    MONSOON_MONTHS = {6, 7, 8, 9}
+    is_monsoon = datetime.now().month in MONSOON_MONTHS
+    day_types = {
+        0: "chicken",
+        1: "chicken" if is_monsoon else "fish",
+        2: "chicken",
+        3: "veg",
+        4: "veg" if is_monsoon else "fish",
+        5: "chicken",
+        6: "flex"
+    }
     week_plan = []
     used_this_week_gravies = set()
     used_this_week_sabzis = set()
-    used_this_week_proteins = {}  # per day_type to avoid cross-type conflicts
+    used_this_week_proteins = {}
 
     for i in range(7):
         date = monday + timedelta(days=i)
-        day_type = DAY_TYPE[i]
+        day_type = day_types[i]
         if day_type == "flex":
-            day_type = random.choice(["fish", "veg"])  # never chicken — Mon/Wed/Sat already cover it
+            day_type = random.choice(["veg", "chicken"]) if is_monsoon else random.choice(["fish", "veg"])
 
         # Pick gravy — Saturday restricted to non-dal gravies only (dal+stuffed paratha forbidden)
         # chicken curry is NOT in this list — it gets assigned in Option B below, not from the pool
@@ -232,7 +248,8 @@ SYSTEM = """You are Sous Chef, a warm friendly meal planning agent for Supriya a
 
 TARGETS: Supriya 1,700 kcal/130g protein | Vivek 2,200 kcal/166g protein
 
-WEEKLY ROTATION: Mon=Chicken | Tue=Fish | Wed=Chicken | Thu=Veg | Fri=Fish | Sat=Chicken | Sun=Flexible
+WEEKLY ROTATION: Mon=Chicken | Tue=Fish (chicken in monsoon Jun-Sep) | Wed=Chicken | Thu=Veg | Fri=Fish (veg in monsoon Jun-Sep) | Sat=Chicken | Sun=Flexible
+It is currently {'MONSOON — fish days are chicken/veg, fish not fresh' if is_monsoon else 'non-monsoon season'}.
 ALL MEALS ARE INDIAN HOME COOKING ONLY — no Western food, no biryani, no wraps, no salads, no fusion. Only traditional Indian home food.
 
 BREAKFAST every day: 8 egg whites bhurji + smoothie (ON Whey + yogurt + banana + blueberries + dragon fruit)
@@ -343,6 +360,19 @@ TOOLS = [
                 "shopping_text": {"type": "string", "description": "Formatted shopping list with prices"}
             },
             "required": ["plan_text", "shopping_text"]
+        }
+    }},
+    {"type": "function", "function": {
+        "name": "save_meal",
+        "description": "Save a meal that was actually eaten, when user says what they had on a specific day. Call when user says 'we had X on Monday' or 'log that we ate X yesterday'.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "date": {"type": "string", "description": "Date in YYYY-MM-DD format. Use today's date if user says 'today', yesterday's date if 'yesterday', or calculate from day name."},
+                "meal": {"type": "string", "description": "Full meal description e.g. 'Palak Dal + Mix Veg + Mackerel Fry + Rice'"},
+                "day_type": {"type": "string", "enum": ["chicken","fish","veg","khichdi","flex"], "description": "Type of day based on main protein"}
+            },
+            "required": ["date", "meal", "day_type"]
         }
     }},
     {"type": "function", "function": {
@@ -508,6 +538,32 @@ Have a great week! 💪
                                   "text": body}
                         )
             return json.dumps({"success": True, "sent_to": [supriya_email, vivek_email]})
+
+        elif name == "save_meal":
+            meal_date = args.get("date", datetime.now().strftime("%Y-%m-%d"))
+            meal = args.get("meal", "")
+            day_type = args.get("day_type", "flex")
+            # Parse day of week from date
+            try:
+                dt = datetime.strptime(meal_date, "%Y-%m-%d")
+                day_of_week = dt.strftime("%A")[:3]
+            except:
+                day_of_week = "Mon"
+            async with httpx.AsyncClient() as client:
+                await client.post(
+                    sb_url("meal_plans"),
+                    headers={**sb_headers(), "Prefer": "resolution=merge-duplicates,return=representation"},
+                    json={
+                        "planned_date": meal_date,
+                        "day_of_week": day_of_week,
+                        "is_veg": day_type == "veg",
+                        "lunch": meal,
+                        "dinner": meal,
+                        "total_protein": {"chicken":162,"fish":136,"veg":112}.get(day_type, 130),
+                        "confirmed": True,
+                    }
+                )
+            return json.dumps({"success": True, "saved": f"{day_of_week} {meal_date}: {meal}"})
 
         elif name == "log_expense":
             amount = args.get("amount", 0)
