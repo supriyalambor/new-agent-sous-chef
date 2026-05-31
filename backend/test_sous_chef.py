@@ -391,7 +391,10 @@ if not week_errors: ok("100 weeks — zero logic errors")
 # ════════════════════════════════════════════════════════════════════
 print("\n=== GROUP 5: System Prompt & Code Checks ===")
 
-def file_contains(path, text):
+def file_contains(filename, text):
+    # Look relative to test file location (backend/)
+    base = os.path.dirname(os.path.abspath(__file__))
+    path = os.path.join(base, filename)
     if not os.path.exists(path): return False
     with open(path) as f: return text in f.read()
 
@@ -438,9 +441,9 @@ checks = {
     "sea bass":                 "sea bass" in code,
     "Monsoon mode":             "MONSOON_MONTHS" in code,
     "save_meal tool":           "save_meal" in code,
-    "Friday cron in railway":   file_contains('/home/claude/railway.json','0 12 * * 5'),
-    "weekly-plan in main":      file_contains('/home/claude/main.py','weekly-plan'),
-    "preferences router":       file_contains('/home/claude/main.py','preferences_router'),
+    "Friday cron in railway":   file_contains('railway.json','0 12 * * 5'),
+    "weekly-plan in main":      file_contains('main.py','weekly-plan'),
+    "preferences router":       file_contains('main.py','preferences_router'),
 }
 
 for k, v in checks.items():
