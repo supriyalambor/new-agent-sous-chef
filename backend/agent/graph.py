@@ -81,10 +81,13 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
             if s in meal:
                 used_sabzis.add(s)
 
-    # Get next Monday (or today if Monday)
+    # Always start from next Monday (if today is Monday, start today)
     today = datetime.now()
     days_until_monday = (7 - today.weekday()) % 7
-    monday = today if days_until_monday == 0 else today + timedelta(days=days_until_monday)
+    if days_until_monday == 0 and today.weekday() == 0:  # today IS Monday
+        monday = today
+    else:
+        monday = today + timedelta(days=days_until_monday if days_until_monday > 0 else 7)
 
     # Monsoon mode June-September: fish not fresh, swap fish days to chicken/veg
     MONSOON_MONTHS = {6, 7, 8, 9}
@@ -245,7 +248,7 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
     return week_plan
 
 # -- System prompt (minimal -- logic is in Python) ------------------
-SYSTEM = """You are Sous Chef, a warm friendly meal planning agent for Supriya and Vivek in Bengaluru.
+SYSTEM = f"""You are Sous Chef, a warm friendly meal planning agent for Supriya and Vivek in Bengaluru.
 
 TARGETS: Supriya 1,700 kcal/130g protein | Vivek 2,200 kcal/166g protein
 
@@ -538,7 +541,7 @@ async def execute_tool(name: str, args: dict) -> str:
                                      "Content-Type": "application/json"},
                             json={"from": "Sous Chef <noreply@resend.dev>",
                                   "to": email,
-                                  "subject": f" Your Week Ahead -- Sous Chef",
+                                  "subject": "Your Week Ahead -- Sous Chef",
                                   "text": body}
                         )
             return json.dumps({"success": True, "sent_to": [supriya_email, vivek_email]})
@@ -699,8 +702,11 @@ async def run_agent(messages: list) -> dict:
     user_message = messages[-1].get("content", "").lower() if messages else ""
 
     # Check if user wants a week plan or today's plan
-    wants_plan = any(w in user_message for w in ["plan my week", "plan week", "plan next week", "weekly menu", "plan meals", "meal plan"])
-    wants_today = any(w in user_message for w in ["plan today", "today's meal", "what should i eat today", "today's plan", "plan for today"])
+    wants_plan = any(w in user_message for w in ["plan my week", "plan week", "plan next week", "weekly menu", "plan meals", "meal plan", "mon to sun", "monday to sunday"])
+    wants_today = (
+        any(w in user_message for w in ["plan today", "today's meal", "what should i eat today", "today's plan", "plan for today"])
+        and not any(w in user_message for w in ["week", "mon", "monday"])
+    )
 
     wants_shopping = any(w in user_message for w in ["shopping list", "shopping", "groceries", "what to buy", "grocery list"])
 
@@ -714,8 +720,21 @@ async def run_agent(messages: list) -> dict:
         prefs = json.loads(prefs_raw)
         week_plan = plan_week(history, avoid=prefs.get("avoid",[]), replace=prefs.get("replace",{}))
         if wants_today:
-            today_name = now.strftime("%A")
-            week_plan = [d for d in week_plan if d["day"] == today_name] or [week_plan[0]]
+            # Plan for TODAY specifically — run plan_week with today as Monday
+            # then take only the first day (which will be today's day type)
+            today_weekday = now.weekday()  # 0=Mon...6=Sun
+            today_day_type_map = {
+                0: "chicken", 1: "chicken" if is_monsoon else "fish",
+                2: "chicken", 3: "veg", 4: "veg" if is_monsoon else "fish",
+                5: "chicken", 6: "flex"
+            }
+            # Just take the first day of the generated plan and relabel it as today
+            if week_plan:
+                today_entry = week_plan[0].copy()
+                today_entry["date"] = now.strftime("%Y-%m-%d")
+                today_entry["day"] = now.strftime("%A")
+                today_entry["day_type"] = today_day_type_map[today_weekday]
+                week_plan = [today_entry]
         await save_plan(week_plan)
         pantry_raw = await execute_tool("get_pantry", {})
         pantry = json.loads(pantry_raw)
