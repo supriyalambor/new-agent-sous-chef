@@ -137,7 +137,7 @@ GRAVIES = {k: extract_dict_list("GRAVIES", k) for k in ["fish","chicken","veg"]}
 PROTEINS = {k: extract_dict_list("PROTEINS", k) for k in ["fish","chicken","veg"]}
 DAL_GRAVIES = extract_set("DAL_GRAVIES")
 REMOVED = ["dal makhani", "arhar dal", "kaddu"]
-SAT_CHICKEN_GRAVIES = ["chole", "aloo gobi gravy"]  # non-dal only for Saturday
+SAT_CHICKEN_GRAVIES = ["chole", "aloo gobi gravy", "chana masala"]  # non-dal only for Saturday
 
 # Removed items
 for item in REMOVED:

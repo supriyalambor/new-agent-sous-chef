@@ -72,18 +72,20 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
     # Extract used gravies and sabzis from history
     used_gravies = set()
     used_sabzis = set()
+    # All gravies to check including chicken curry which is not in GRAVIES dict
+    ALL_GRAVIES = (GRAVIES["chicken"] + GRAVIES["fish"] + GRAVIES["veg"] +
+                   ["chicken curry", "dal tadka", "palak dal", "moong dal", "lauki dal"])
     # Normalize common informal names
     MEAL_ALIASES = {
         "mix veggies": "mix veg", "mixed veg": "mix veg",
-        "bhindi sabzi": "bhindi fry", "bhindi fry": "bhindi fry",
-        "baingan bharta": "baingan bharta", "baingan": "baingan bharta",
         "mackerel fry": "mackerel dry fry", "sardine fry": "sardine dry fry",
+        "baingan": "baingan bharta",
     }
     for h in history:
         meal = h.get("meal", "").lower()
         for alias, canonical in MEAL_ALIASES.items():
             meal = meal.replace(alias, canonical)
-        for g in GRAVIES["chicken"] + GRAVIES["fish"] + GRAVIES["veg"]:
+        for g in ALL_GRAVIES:
             if g in meal:
                 used_gravies.add(g)
         for s in SABZIS:
@@ -123,10 +125,14 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
 
         # Pick gravy -- Saturday restricted to non-dal gravies only (dal+stuffed paratha forbidden)
         # chicken curry is NOT in this list -- it gets assigned in Option B below, not from the pool
-        SAT_CHICKEN_GRAVIES = ["chole", "aloo gobi gravy"]
+        SAT_CHICKEN_GRAVIES = ["chole", "aloo gobi gravy", "chana masala"]
         if day_type == "chicken" and i == 5:
-            sat_pool = [g for g in SAT_CHICKEN_GRAVIES if g not in used_this_week_gravies]
-            if not sat_pool: sat_pool = SAT_CHICKEN_GRAVIES
+            # First choice: not used this week AND not in history
+            sat_pool = [g for g in SAT_CHICKEN_GRAVIES
+                        if g not in used_this_week_gravies and g not in used_gravies]
+            if not sat_pool:
+                # Last resort: force khichdi — avoids any repeat
+                sat_pool = ["__force_khichdi__"]
             allowed = sat_pool
         else:
             allowed = [replace.get(g, g) for g in GRAVIES[day_type]]
@@ -135,6 +141,10 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
 
         gravy_pool = [g for g in allowed if g not in used_this_week_gravies and g not in used_gravies]
         if not gravy_pool:
+            # Try without this-week constraint but still respect history
+            gravy_pool = [g for g in allowed if g not in used_gravies]
+        if not gravy_pool:
+            # Last resort: ignore history (better than empty)
             gravy_pool = [g for g in allowed if g not in used_this_week_gravies]
         if not gravy_pool:
             gravy_pool = allowed
@@ -170,6 +180,19 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
         used_this_week_sabzis.add(sabzi)
 
         # Saturday special -- decide option BEFORE picking protein to avoid wasting a protein slot
+        # Also handle force_khichdi (when all Saturday gravies are exhausted from history)
+        if day_type == "chicken" and i == 5 and gravy == "__force_khichdi__":
+            fish_protein = random.choice(["Mackerel Dry Fry", "Sardine Dry Fry"])
+            meal = f"Khichdi + Chokha + {fish_protein}"
+            week_plan.append({
+                "date": date.strftime("%Y-%m-%d"),
+                "day": date.strftime("%A"),
+                "day_type": "khichdi",
+                "lunch": meal,
+                "dinner": meal,
+            })
+            continue
+
         sat_roll = random.random() if (day_type == "chicken" and i == 5) else None
         if sat_roll is not None and sat_roll < 0.3:
             # Option A (30%): Khichdi + Chokha + Fish fry
@@ -199,12 +222,13 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
 
         # STARCH RULE -- Saturday first (overrides dal rule), then gravy-based
         if day_type == "chicken" and i == 5:  # Saturday
-            if sat_roll < 0.65:
+            can_use_chicken_curry = "chicken curry" not in used_gravies and "chicken curry" not in used_this_week_gravies
+            if sat_roll < 0.65 and can_use_chicken_curry:
                 # Option B (35%): Chicken curry + stuffed paratha + sabzi
                 stuffing = random.choice(["Aloo", "Paneer Cauliflower", "Methi", "Palak"])
                 starch = f"{stuffing} Stuffed Paratha"
                 gravy = "chicken curry"
-                protein = ""  # chicken curry IS the protein dish
+                protein = ""
             else:
                 # Option C (35%): Regular chicken + stuffed paratha
                 stuffing = random.choice(["Aloo", "Paneer Cauliflower", "Methi", "Palak"])
@@ -774,15 +798,18 @@ Do not change any meal. Do not show Lunch and Dinner separately."""
         f"[Today: {now.strftime('%A %d %B %Y')} | Day {now.day}/31]{meal_plan_context}"
     ))
 
-    for m in messages[-4:]:
-        if m.get("role") == "user":
-            # If we already have a meal plan, replace user message to avoid LLM replanning
-            if (wants_plan or wants_today) and m == messages[-1]:
-                chat_messages.append(HumanMessage(content="Present the meal plan above exactly as instructed."))
-            else:
+    if wants_plan or wants_today:
+        # Send ONLY system + plan context — no conversation history
+        # History contains last week's meals which LLM repeats instead of using Python plan
+        chat_messages.append(HumanMessage(content=
+            "Present the meal plan above exactly as formatted. Do not use any meals from memory."
+        ))
+    else:
+        for m in messages[-4:]:
+            if m.get("role") == "user":
                 chat_messages.append(HumanMessage(content=m["content"]))
-        elif m.get("role") == "assistant":
-            chat_messages.append(AIMessage(content=m.get("content", "")))
+            elif m.get("role") == "assistant":
+                chat_messages.append(AIMessage(content=m.get("content", "")))
 
     for _ in range(10):  # up to 10 tool calls -- needed for logging 7 days of meals
         response = llm_with_tools.invoke(chat_messages)
