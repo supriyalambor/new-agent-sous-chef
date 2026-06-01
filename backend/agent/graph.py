@@ -43,7 +43,8 @@ PROTEINS = {
 }
 
 THU_PANEER_GRAVIES = ["matar paneer", "palak paneer", "paneer handi"]
-GRAVY_CONTAINS_PROTEIN = {"matar paneer", "palak paneer", "paneer handi", "chicken curry"}
+GRAVY_CONTAINS_PROTEIN = {"matar paneer", "palak paneer", "paneer handi", "chicken curry",
+                          "chicken xacuti"}
 NEEDS_PANEER_BHURJI = {"chole", "aloo gobi gravy", "rajma soyabean", "rajma",
                         "black chana", "chana masala"}
 GRAVY_SABZI_CONFLICTS = {
