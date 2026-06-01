@@ -227,12 +227,12 @@ MONSOON_MONTHS = {6, 7, 8, 9}
 is_monsoon = dt_module.datetime.now().month in MONSOON_MONTHS
 DAY_TYPE = {
     0: "chicken",
-    1: "chicken" if is_monsoon else "fish",
+    1: "veg",
     2: "chicken",
     3: "veg",
     4: "veg" if is_monsoon else "fish",
     5: "chicken",
-    6: "flex"
+    6: "veg"
 }
 DAYS = ["Monday","Tuesday","Wednesday","Thursday","Friday","Saturday","Sunday"]
 VEG_PARATHA_GRAVIES = ["chole","matar paneer","palak paneer","chana masala","aloo gobi gravy","paneer handi"]
@@ -305,7 +305,6 @@ for seed in range(100):
 
     for i in range(7):
         dt = DAY_TYPE[i]
-        if dt == "flex": dt = random.choice(["fish", "veg"])
 
         # Saturday uses restricted non-dal gravy pool
         if dt == "chicken" and i == 5:
@@ -453,8 +452,9 @@ checks = {
     "save_meal tool":           "save_meal" in code,
     "pepper chicken":           "pepper chicken" in code,
     "sea bass":                 "sea bass" in code,
-    "Monsoon mode":             "MONSOON_MONTHS" in code,
-    "save_meal tool":           "save_meal" in code,
+    "chicken xacuti":           "chicken xacuti" in code,
+    "3 veg 4 nonveg":           "Tue=Veg" in code,
+    "Sunday is veg":            '6: "veg"' in code,
     "Friday cron in railway":   file_contains('railway.json','0 12 * * 5'),
     "weekly-plan in main":      file_contains('main.py','weekly-plan'),
     "preferences router":       file_contains('main.py','preferences_router'),

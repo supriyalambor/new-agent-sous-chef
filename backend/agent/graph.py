@@ -30,7 +30,7 @@ def sb_url(path):
 
 GRAVIES = {
     "fish":    ["kadhi", "palak dal", "sambar", "moong dal", "lauki dal", "santula"],
-    "chicken": ["dal tadka", "palak dal", "aloo gobi gravy", "moong dal", "lauki dal", "chole"],
+    "chicken": ["dal tadka", "palak dal", "aloo gobi gravy", "moong dal", "lauki dal", "chole", "chicken xacuti"],
     "veg":     ["matar paneer", "rajma soyabean", "chole", "palak paneer",
                 "chana masala", "paneer handi", "santula", "moong dal", "rajma", "black chana"],
 }
@@ -100,17 +100,16 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
     else:
         monday = today + timedelta(days=days_until_monday if days_until_monday > 0 else 7)
 
-    # Monsoon mode June-September: fish not fresh, swap fish days to chicken/veg
-    MONSOON_MONTHS = {6, 7, 8, 9}
-    is_monsoon = datetime.now().month in MONSOON_MONTHS
+    # Mon=Chicken | Tue=Veg | Wed=Chicken | Thu=Veg | Fri=Fish | Sat=Chicken | Sun=Veg
+    # Monsoon (Jun-Sep): Fri becomes Veg (fish not fresh)
     day_types = {
         0: "chicken",
-        1: "chicken" if is_monsoon else "fish",
+        1: "veg",
         2: "chicken",
         3: "veg",
         4: "veg" if is_monsoon else "fish",
         5: "chicken",
-        6: "flex"
+        6: "veg"
     }
     week_plan = []
     used_this_week_gravies = set()
@@ -120,8 +119,6 @@ def plan_week(history: list, avoid: list = None, replace: dict = None) -> list:
     for i in range(7):
         date = monday + timedelta(days=i)
         day_type = day_types[i]
-        if day_type == "flex":
-            day_type = random.choice(["veg", "chicken"]) if is_monsoon else random.choice(["fish", "veg"])
 
         # Pick gravy -- Saturday restricted to non-dal gravies only (dal+stuffed paratha forbidden)
         # chicken curry is NOT in this list -- it gets assigned in Option B below, not from the pool
@@ -285,8 +282,9 @@ SYSTEM = f"""You are Sous Chef, a warm friendly meal planning agent for Supriya 
 
 TARGETS: Supriya 1,700 kcal/130g protein | Vivek 2,200 kcal/166g protein
 
-WEEKLY ROTATION: Mon=Chicken | Tue=Fish (chicken in monsoon Jun-Sep) | Wed=Chicken | Thu=Veg | Fri=Fish (veg in monsoon Jun-Sep) | Sat=Chicken | Sun=Flexible
-It is currently {'MONSOON -- fish days are chicken/veg, fish not fresh' if is_monsoon else 'non-monsoon season'}.
+WEEKLY ROTATION: Mon=Chicken | Tue=Veg | Wed=Chicken | Thu=Veg | Fri=Fish (veg in monsoon Jun-Sep) | Sat=Chicken | Sun=Veg
+3 veg days (Tue/Thu/Sun), 3 chicken days (Mon/Wed/Sat), 1 fish day (Fri — chicken in monsoon).
+It is currently {'MONSOON -- Fri is Veg, fish not fresh' if is_monsoon else 'non-monsoon -- Fri is Fish'}.
 ALL MEALS ARE INDIAN HOME COOKING ONLY -- no Western food, no biryani, no wraps, no salads, no fusion. Only traditional Indian home food.
 
 BREAKFAST every day: 8 egg whites bhurji + smoothie (ON Whey + yogurt + banana + blueberries + dragon fruit)
@@ -419,12 +417,26 @@ TOOLS = [
         }
     }},
     {"type": "function", "function": {
-        "name": "log_expense",
-        "description": "Log a grocery expense ONLY when user explicitly says they spent money, e.g. 'I spent 500 on Licious'. Do NOT call this for shopping lists.",
+        "name": "read_bill_image",
+        "description": "Read a grocery/restaurant bill image and log the expense. Call when user uploads a bill photo or receipt image.",
         "parameters": {
             "type": "object",
             "properties": {
-                "platform": {"type": "string", "enum": ["licious", "instamart", "blinkit", "mango"]},
+                "platform": {"type": "string", "enum": ["licious","instamart","blinkit","mango"], "description": "Which platform/store the bill is from"},
+                "amount": {"type": "number", "description": "Total amount from the bill"},
+                "items": {"type": "string", "description": "Key items purchased, comma separated"},
+                "note": {"type": "string", "description": "Brief description e.g. 'Weekly groceries from Licious'"}
+            },
+            "required": ["platform", "amount"]
+        }
+    }},
+    {"type": "function", "function": {
+        "name": "log_expense",
+        "description": "Log a grocery expense ONLY when user explicitly says they spent money. Do NOT call for shopping lists.",
+        "parameters": {
+            "type": "object",
+            "properties": {
+                "platform": {"type": "string", "enum": ["licious","instamart","blinkit","mango"]},
                 "amount": {"type": "number"},
                 "note": {"type": "string"}
             },
@@ -605,6 +617,16 @@ async def execute_tool(name: str, args: dict) -> str:
                 )
             return json.dumps({"success": True, "saved": f"{day_of_week} {meal_date}: {meal}"})
 
+        elif name == "read_bill_image":
+            amount = args.get("amount", 0)
+            platform = args.get("platform", "mango").lower()
+            note = args.get("note", args.get("items", "Bill upload"))
+            async with httpx.AsyncClient() as client:
+                await client.post(sb_url("expenses"), headers=sb_headers(),
+                    json={"platform": platform, "amount": float(amount),
+                          "note": note, "expense_date": datetime.now().strftime("%Y-%m-%d")})
+            return json.dumps({"success": True, "logged": f"Rs.{amount:,.0f} from {platform}"})
+
         elif name == "log_expense":
             amount = args.get("amount", 0)
             if isinstance(amount, str):
@@ -730,7 +752,7 @@ async def run_weekly_agent() -> dict:
 
     return {"success": True, "plan": plan_text, "email_result": json.loads(email_result)}
 
-async def run_agent(messages: list) -> dict:
+async def run_agent(messages: list, image_base64: str = None, image_type: str = "image/jpeg") -> dict:
     now = datetime.now()
     user_message = messages[-1].get("content", "").lower() if messages else ""
 
@@ -750,6 +772,30 @@ async def run_agent(messages: list) -> dict:
     meal_plan_context = ""
     week_plan = None
     shopping_list = None
+
+    if wants_shopping and not wants_plan and not wants_today:
+        # User asked for shopping list without replanning — fetch from DB or regenerate
+        history = await get_history()
+        pantry_raw = await execute_tool("get_pantry", {})
+        pantry = json.loads(pantry_raw)
+        prefs_raw = await execute_tool("get_preferences", {})
+        prefs = json.loads(prefs_raw)
+        week_plan = plan_week(history, avoid=prefs.get("avoid",[]), replace=prefs.get("replace",{}))
+        shopping_list = generate_shopping_list(week_plan, in_stock=pantry.get("in_stock", []))
+
+        # Format for LLM
+        shop_lines = ["SHOPPING LIST -- present this EXACTLY, grouped by platform, with prices:"]
+        total = 0
+        for platform in ["licious", "instamart", "mango"]:
+            items = [i for i in shopping_list if i.get("platform") == platform]
+            if not items: continue
+            shop_lines.append(f"\n{platform.upper()}")
+            for item in items:
+                price = item.get("estimatedPrice", 0)
+                total += price
+                shop_lines.append(f"  - {item['item']} ({item['qty']}) -- Rs.{price:,}")
+        shop_lines.append(f"\nTOTAL: ~Rs.{total:,}")
+        meal_plan_context = "\n".join(shop_lines)
 
     if wants_plan or wants_today:
         history = await get_history()
@@ -783,15 +829,20 @@ async def run_agent(messages: list) -> dict:
         ])
         meal_plan_context = f"""
 
-MEAL PLAN GENERATED BY PYTHON -- CRITICAL: Present EXACTLY what is below. Do NOT use any meals from conversation history. Do NOT repeat last week's meals. This is a NEW plan:
+MEAL PLAN GENERATED BY PYTHON -- CRITICAL: Present EXACTLY the meals below. Do NOT use any meals from conversation history. This is a NEW plan:
 {plan_text}
 
-Format EXACTLY like this for each day:
-[Day] -- [Chicken/Veg/Fish/Khichdi Special]
-BF: Egg whites + smoothie
-Lunch & Dinner: [exact meal from above]
+Format EXACTLY like this (use these exact emojis):
 
-Do not change any meal. Do not show Lunch and Dinner separately."""
+Here's your week! 
+
+[for each day:]
+[date emoji] [Day] -- [Chicken/Fish/Veg/Khichdi Special]
+[breakfast emoji] BF: Egg whites + ON Whey smoothie
+[meal emoji] Lunch & Dinner: [exact meal from above]
+
+End with: "Want macros, quantities, or the shopping list?"
+Do not change any meal. Do not invent meals. Do not show Lunch and Dinner separately."""
 
     chat_messages = [SystemMessage(content=SYSTEM)]
     chat_messages.append(HumanMessage(content=
@@ -800,14 +851,20 @@ Do not change any meal. Do not show Lunch and Dinner separately."""
 
     if wants_plan or wants_today:
         # Send ONLY system + plan context — no conversation history
-        # History contains last week's meals which LLM repeats instead of using Python plan
         chat_messages.append(HumanMessage(content=
             "Present the meal plan above exactly as formatted. Do not use any meals from memory."
         ))
     else:
         for m in messages[-4:]:
             if m.get("role") == "user":
-                chat_messages.append(HumanMessage(content=m["content"]))
+                # If bill image provided, attach to last user message
+                if image_base64 and m == messages[-1]:
+                    chat_messages.append(HumanMessage(content=[
+                        {"type": "text", "text": m["content"] or "Please read this bill and log the expense."},
+                        {"type": "image_url", "image_url": {"url": f"data:{image_type};base64,{image_base64}"}}
+                    ]))
+                else:
+                    chat_messages.append(HumanMessage(content=m["content"]))
             elif m.get("role") == "assistant":
                 chat_messages.append(AIMessage(content=m.get("content", "")))
 
