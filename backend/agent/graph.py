@@ -629,6 +629,10 @@ async def run_agent(messages: list, image_base64: str = None, image_type: str = 
         await save_plan(week_plan)
         shopping_list = generate_shopping_list(week_plan, in_stock=pantry.get("in_stock",[]))
         response = format_plan_response(week_plan)
+        if wants_plan:
+            # Gate: user must Accept before grocery list is revealed
+            meal_plan_out = {"days": week_plan, "shopping_list": shopping_list}
+            return {"response": response, "shopping_list": None, "meal_plan": meal_plan_out}
         return {"response": response, "shopping_list": shopping_list, "meal_plan": None}
 
     # ── SHOPPING: Python generates, Python formats, no LLM ──

@@ -96,7 +96,14 @@ export default function App() {
       const data = await res.json();
       setMessages(prev => prev.filter(m => m.type !== "typing"));
 
-      if (data.shopping_list?.length) {
+      if (data.meal_plan?.days?.length) {
+        // Week plan with Accept gate — show plan in chat, shopping list only after Accept
+        setMessages(prev => [...prev, {
+          role: "assistant", type: "meal_plan",
+          content: data.response,
+          meal_plan: data.meal_plan,
+        }]);
+      } else if (data.shopping_list?.length) {
         setShoppingList(data.shopping_list);
         setMessages(prev => [...prev, {
           role: "assistant", type: "plan",
@@ -267,6 +274,28 @@ export default function App() {
                   </div>
                 </div>
               );
+
+              if (msg.type === "meal_plan") {
+                return (
+                  <div key={i} style={{ display: "flex", gap: 10, marginBottom: 16, justifyContent: "flex-start", alignItems: "flex-end" }}>
+                    <div style={{ width: 32, height: 32, borderRadius: "50%", background: "#1A1A1A", display: "flex", alignItems: "center", justifyContent: "center", fontSize: 16, flexShrink: 0 }}>🍳</div>
+                    <div style={{ maxWidth: "85%" }}>
+                      <div style={{ background: "#141414", border: "1px solid #1E1E1E", borderRadius: "4px 16px 16px 16px", padding: "12px 16px", fontSize: 13, lineHeight: 1.7, whiteSpace: "pre-wrap", color: "#F0EBE3" }}>
+                        {renderText(msg.content)}
+                      </div>
+                      <button
+                        onClick={() => {
+                          if (msg.meal_plan?.shopping_list?.length) setShoppingList(msg.meal_plan.shopping_list);
+                          setActiveTab("shop");
+                        }}
+                        style={{ marginTop: 8, padding: "10px 20px", background: "#4CAF7D", border: "none", borderRadius: 20, color: "#000", fontSize: 13, fontWeight: 700, cursor: "pointer", fontFamily: "'Inter',sans-serif", display: "flex", alignItems: "center", gap: 6 }}
+                      >
+                        ✓ Accept this week — build my shopping list
+                      </button>
+                    </div>
+                  </div>
+                );
+              }
 
               return (
                 <div key={i} style={{ display: "flex", gap: 10, marginBottom: 16, justifyContent: isUser ? "flex-end" : "flex-start", alignItems: "flex-end" }}>
